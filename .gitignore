@@ -1,0 +1,26 @@
+*.db
+*.db-shm
+*.db-wal
+
+## Build results
+[Dd]ebug/
+[Rr]elease/
+bin/
+obj/
+
+## User-specific files
+*.user
+*.suo
+.vs/
+
+## IDE
+.idea/
+*.swp
+
+## OS
+Thumbs.db
+.DS_Store
+
+## NuGet
+*.nupkg
+project.lock.json

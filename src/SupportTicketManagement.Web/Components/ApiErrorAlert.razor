@@ -1,0 +1,63 @@
+@if (IsVisible)
+{
+    <div class="alert alert-@AlertType @CssClass" role="alert">
+        @if (!string.IsNullOrWhiteSpace(Title))
+        {
+            <strong>@Title</strong>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Message))
+        {
+            @if (!string.IsNullOrWhiteSpace(Title))
+            {
+                <span> </span>
+            }
+            <span>@Message</span>
+        }
+
+        @if (ValidationErrors is { Count: > 0 })
+        {
+            <div class="@(string.IsNullOrWhiteSpace(Title) && string.IsNullOrWhiteSpace(Message) ? "" : "mt-2")">
+                @if (ShowValidationHeading)
+                {
+                    <strong>Please fix the following:</strong>
+                }
+                <ul class="mb-0 @(ShowValidationHeading ? "mt-2" : "")">
+                    @foreach (var error in ValidationErrors)
+                    {
+                        <li>@error</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        @if (ShowApiHint)
+        {
+            <hr />
+            <p class="mb-0 small">
+                Make sure the API is running:
+                <code>cd src/SupportTicketManagement.Api &amp;&amp; dotnet run</code>
+                (expected at <code>http://localhost:5158</code>)
+            </p>
+        }
+
+        @ChildContent
+    </div>
+}
+
+@code {
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public IReadOnlyList<string>? ValidationErrors { get; set; }
+    [Parameter] public bool ShowApiHint { get; set; }
+    [Parameter] public bool ShowValidationHeading { get; set; } = true;
+    [Parameter] public string AlertType { get; set; } = "danger";
+    [Parameter] public string? CssClass { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool IsVisible =>
+        !string.IsNullOrWhiteSpace(Title) ||
+        !string.IsNullOrWhiteSpace(Message) ||
+        ValidationErrors is { Count: > 0 } ||
+        ChildContent is not null;
+}

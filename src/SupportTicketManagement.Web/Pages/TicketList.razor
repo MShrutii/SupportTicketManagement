@@ -1,0 +1,372 @@
+@page "/tickets"
+@inject TicketApiClient TicketApi
+@inject NavigationManager Navigation
+
+<PageTitle>Tickets</PageTitle>
+
+<div class="tickets-page" @onclick="CloseAllFilters">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="mb-1">Support Tickets</h1>
+            <p class="text-muted mb-0">Search and filter tickets, sorted by most recently updated.</p>
+        </div>
+        <a class="btn btn-primary" href="tickets/create">Create Ticket</a>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-9">
+                    <label class="form-label" for="search">Keyword search</label>
+                    <InputText id="search"
+                               class="form-control"
+                               placeholder="Search title or description..."
+                               @bind-Value="searchTerm"
+                               @onkeydown="HandleSearchKeyDown" />
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="button" class="btn btn-primary flex-grow-1" disabled="@isLoading" @onclick="ApplySearch">Search</button>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@isLoading" @onclick="ClearAllFilters">Clear</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <LoadingAlert Message="Loading tickets..." />
+    }
+    else if (loadError is not null)
+    {
+        <ApiErrorAlert Title="@loadError.Title"
+                       Message="@loadError.Message"
+                       ValidationErrors="@loadError.ValidationErrors"
+                       ShowApiHint="@loadError.ShowApiHint"
+                       AlertType="@loadError.AlertType" />
+    }
+    else
+    {
+        @if (usersLoadError is not null)
+        {
+            <ApiErrorAlert Title="@usersLoadError.Title"
+                           Message="@usersLoadError.Message"
+                           ShowApiHint="@usersLoadError.ShowApiHint"
+                           AlertType="warning"
+                           CssClass="mb-3" />
+        }
+
+        @if (tickets.Count == 0)
+        {
+            <div class="alert alert-secondary" role="alert">
+                @if (HasActiveFilters)
+                {
+                    <span>No tickets match your search or filters.</span>
+                    <button type="button" class="btn btn-link p-0 align-baseline" @onclick="ClearAllFilters">Clear filters</button>
+                }
+                else
+                {
+                    <span>No tickets yet. <a href="tickets/create">Create the first ticket</a>.</span>
+                }
+            </div>
+        }
+        else
+        {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th scope="col">#</th>
+                        <th scope="col">Title</th>
+                        <th scope="col">
+                            <span class="d-inline-flex align-items-center gap-1">
+                                Priority
+                                <ColumnMultiSelectFilter TValue="TicketPriority"
+                                                         Label="Priority"
+                                                         FilterId="priority-filter"
+                                                         Options="priorityOptions"
+                                                         SelectedValues="appliedPriorities"
+                                                         IsOpen="@(openFilterColumn == "priority")"
+                                                         IsActive="appliedPriorities.Count > 0"
+                                                         OnToggle="@(() => ToggleFilter("priority"))"
+                                                         OnApply="ApplyPriorityFilter"
+                                                         OnClear="ClearPriorityFilter" />
+                            </span>
+                        </th>
+                        <th scope="col">
+                            <span class="d-inline-flex align-items-center gap-1">
+                                Status
+                                <ColumnMultiSelectFilter TValue="TicketStatus"
+                                                         Label="Status"
+                                                         FilterId="status-filter"
+                                                         Options="statusOptions"
+                                                         SelectedValues="appliedStatuses"
+                                                         IsOpen="@(openFilterColumn == "status")"
+                                                         IsActive="appliedStatuses.Count > 0"
+                                                         OnToggle="@(() => ToggleFilter("status"))"
+                                                         OnApply="ApplyStatusFilter"
+                                                         OnClear="ClearStatusFilter" />
+                            </span>
+                        </th>
+                        <th scope="col">
+                            <span class="d-inline-flex align-items-center gap-1">
+                                Assignee
+                                <ColumnMultiSelectFilter TValue="int"
+                                                         Label="Assignee"
+                                                         FilterId="assignee-filter"
+                                                         Options="assigneeOptions"
+                                                         SelectedValues="appliedAssigneeIds"
+                                                         IsOpen="@(openFilterColumn == "assignee")"
+                                                         IsActive="appliedAssigneeIds.Count > 0"
+                                                         OnToggle="@(() => ToggleFilter("assignee"))"
+                                                         OnApply="ApplyAssigneeFilter"
+                                                         OnClear="ClearAssigneeFilter" />
+                            </span>
+                        </th>
+                        <th scope="col">
+                            <span class="d-inline-flex align-items-center gap-1">
+                                Created By
+                                <ColumnMultiSelectFilter TValue="int"
+                                                         Label="Created By"
+                                                         FilterId="createdby-filter"
+                                                         Options="createdByOptions"
+                                                         SelectedValues="appliedCreatedByIds"
+                                                         IsOpen="@(openFilterColumn == "createdby")"
+                                                         IsActive="appliedCreatedByIds.Count > 0"
+                                                         OnToggle="@(() => ToggleFilter("createdby"))"
+                                                         OnApply="ApplyCreatedByFilter"
+                                                         OnClear="ClearCreatedByFilter" />
+                            </span>
+                        </th>
+                        <th scope="col">Updated</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var ticket in tickets)
+                    {
+                        <tr role="button" @onclick="() => NavigateToTicket(ticket.Id)">
+                            <td>@ticket.Id</td>
+                            <td class="fw-semibold">
+                                <a href="tickets/@ticket.Id" class="text-decoration-none" @onclick:stopPropagation="true">@ticket.Title</a>
+                            </td>
+                            <td>
+                                <span class="badge @GetPriorityBadgeClass(ticket.Priority)">@ticket.Priority</span>
+                            </td>
+                            <td>
+                                <span class="badge @GetStatusBadgeClass(ticket.Status)">@FormatStatus(ticket.Status)</span>
+                            </td>
+                            <td>@(ticket.AssignedToName ?? "Unassigned")</td>
+                            <td>@ticket.CreatedByName</td>
+                            <td>@ticket.UpdatedAt.ToLocalTime().ToString("g")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <p class="text-muted small">Showing @tickets.Count ticket@(tickets.Count == 1 ? "" : "s")@(HasActiveFilters ? " matching your filters" : "")</p>
+        }
+    }
+</div>
+
+@code {
+    private IReadOnlyList<TicketListItemResponse> tickets = [];
+    private IReadOnlyList<UserResponse> users = [];
+    private string searchTerm = string.Empty;
+    private string appliedSearch = string.Empty;
+    private List<TicketStatus> appliedStatuses = [];
+    private List<TicketPriority> appliedPriorities = [];
+    private List<int> appliedAssigneeIds = [];
+    private List<int> appliedCreatedByIds = [];
+    private string? openFilterColumn;
+    private bool isLoading = true;
+    private UiErrorState? loadError;
+    private UiErrorState? usersLoadError;
+
+    private IReadOnlyList<FilterOption<TicketPriority>> priorityOptions =>
+        Enum.GetValues<TicketPriority>()
+            .Select(p => new FilterOption<TicketPriority> { Value = p, Label = p.ToString() })
+            .ToList();
+
+    private IReadOnlyList<FilterOption<TicketStatus>> statusOptions =>
+        Enum.GetValues<TicketStatus>()
+            .Select(s => new FilterOption<TicketStatus> { Value = s, Label = FormatStatus(s) })
+            .ToList();
+
+    private IReadOnlyList<FilterOption<int>> assigneeOptions =>
+        new List<FilterOption<int>> { new() { Value = 0, Label = "Unassigned" } }
+            .Concat(users.Select(u => new FilterOption<int> { Value = u.Id, Label = u.Name }))
+            .ToList();
+
+    private IReadOnlyList<FilterOption<int>> createdByOptions =>
+        users.Select(u => new FilterOption<int> { Value = u.Id, Label = u.Name }).ToList();
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(appliedSearch) ||
+        appliedStatuses.Count > 0 ||
+        appliedPriorities.Count > 0 ||
+        appliedAssigneeIds.Count > 0 ||
+        appliedCreatedByIds.Count > 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            users = await TicketApi.GetUsersAsync();
+        }
+        catch (Exception ex)
+        {
+            users = [];
+            usersLoadError = ApiErrorHelper.FromException(ex, "Unable to load users for filters");
+        }
+
+        await LoadTicketsAsync();
+    }
+
+    private async Task ApplySearch()
+    {
+        appliedSearch = searchTerm.Trim();
+        await LoadTicketsAsync();
+    }
+
+    private async Task HandleSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await ApplySearch();
+        }
+    }
+
+    private async Task ClearAllFilters()
+    {
+        searchTerm = string.Empty;
+        appliedSearch = string.Empty;
+        appliedStatuses = [];
+        appliedPriorities = [];
+        appliedAssigneeIds = [];
+        appliedCreatedByIds = [];
+        openFilterColumn = null;
+        await LoadTicketsAsync();
+    }
+
+    private void ToggleFilter(string column)
+    {
+        openFilterColumn = openFilterColumn == column ? null : column;
+    }
+
+    private void CloseAllFilters()
+    {
+        openFilterColumn = null;
+    }
+
+    private async Task ApplyStatusFilter(IReadOnlyList<TicketStatus> values)
+    {
+        appliedStatuses = values.ToList();
+        openFilterColumn = null;
+        await LoadTicketsAsync();
+    }
+
+    private async Task ClearStatusFilter()
+    {
+        appliedStatuses = [];
+        openFilterColumn = null;
+        await LoadTicketsAsync();
+    }
+
+    private async Task ApplyPriorityFilter(IReadOnlyList<TicketPriority> values)
+    {
+        appliedPriorities = values.ToList();
+        openFilterColumn = null;
+        await LoadTicketsAsync();
+    }
+
+    private async Task ClearPriorityFilter()
+    {
+        appliedPriorities = [];
+        openFilterColumn = null;
+        await LoadTicketsAsync();
+    }
+
+    private async Task ApplyAssigneeFilter(IReadOnlyList<int> values)
+    {
+        appliedAssigneeIds = values.ToList();
+        openFilterColumn = null;
+        await LoadTicketsAsync();
+    }
+
+    private async Task ClearAssigneeFilter()
+    {
+        appliedAssigneeIds = [];
+        openFilterColumn = null;
+        await LoadTicketsAsync();
+    }
+
+    private async Task ApplyCreatedByFilter(IReadOnlyList<int> values)
+    {
+        appliedCreatedByIds = values.ToList();
+        openFilterColumn = null;
+        await LoadTicketsAsync();
+    }
+
+    private async Task ClearCreatedByFilter()
+    {
+        appliedCreatedByIds = [];
+        openFilterColumn = null;
+        await LoadTicketsAsync();
+    }
+
+    private async Task LoadTicketsAsync()
+    {
+        isLoading = true;
+        loadError = null;
+
+        try
+        {
+            tickets = await TicketApi.GetTicketsAsync(new TicketListFilters
+            {
+                Search = string.IsNullOrWhiteSpace(appliedSearch) ? null : appliedSearch,
+                Statuses = appliedStatuses.Count > 0 ? appliedStatuses : null,
+                Priorities = appliedPriorities.Count > 0 ? appliedPriorities : null,
+                AssignedToIds = appliedAssigneeIds.Count > 0 ? appliedAssigneeIds : null,
+                CreatedByIds = appliedCreatedByIds.Count > 0 ? appliedCreatedByIds : null
+            });
+        }
+        catch (Exception ex)
+        {
+            loadError = ApiErrorHelper.FromException(ex, "Unable to load tickets");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void NavigateToTicket(int id) => Navigation.NavigateTo($"tickets/{id}");
+
+    private static string FormatStatus(TicketStatus status) =>
+        status switch
+        {
+            TicketStatus.InProgress => "In Progress",
+            _ => status.ToString()
+        };
+
+    private static string GetPriorityBadgeClass(TicketPriority priority) =>
+        priority switch
+        {
+            TicketPriority.Low => "text-bg-secondary",
+            TicketPriority.Medium => "text-bg-info",
+            TicketPriority.High => "text-bg-warning",
+            TicketPriority.Critical => "text-bg-danger",
+            _ => "text-bg-secondary"
+        };
+
+    private static string GetStatusBadgeClass(TicketStatus status) =>
+        status switch
+        {
+            TicketStatus.New => "text-bg-primary",
+            TicketStatus.Open => "text-bg-info",
+            TicketStatus.InProgress => "text-bg-warning",
+            TicketStatus.Resolved => "text-bg-success",
+            TicketStatus.Closed => "text-bg-secondary",
+            _ => "text-bg-secondary"
+        };
+}

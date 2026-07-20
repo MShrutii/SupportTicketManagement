@@ -1,0 +1,40 @@
+@page "/"
+@inject NavigationManager Navigation
+
+<PageTitle>Support Tickets</PageTitle>
+
+<div class="text-center py-5">
+    <h1 class="display-5">Support Ticket Management</h1>
+    <p class="lead text-muted">
+        Internal tool for creating, tracking, and resolving support tickets.
+    </p>
+    <a class="btn btn-primary btn-lg me-2" href="tickets/create">Create a Ticket</a>
+    <a class="btn btn-outline-primary btn-lg" href="tickets">View Tickets</a>
+</div>
+
+<div class="row g-4 mt-2">
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">Create &amp; Track</h5>
+                <p class="card-text">Create tickets, list them, view details, edit fields, change status, and add comments.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">Search &amp; Filter</h5>
+                <p class="card-text">Find tickets by keyword in title or description, and filter by status.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">Clear Error States</h5>
+                <p class="card-text">Loading indicators, API connection errors, validation messages, and empty states are shown throughout the UI.</p>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,8 @@
+<div class="alert alert-info @CssClass" role="status">
+    @Message
+</div>
+
+@code {
+    [Parameter] public string Message { get; set; } = "Loading...";
+    [Parameter] public string? CssClass { get; set; }
+}

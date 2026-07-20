@@ -1,0 +1,111 @@
+@typeparam TValue
+
+<div class="column-filter position-relative d-inline-flex align-items-center">
+    <button type="button"
+            class="btn btn-link btn-sm p-0 column-filter-btn @(IsActive ? "active" : "")"
+            title="Filter @Label"
+            @onclick="ToggleOpen"
+            @onclick:stopPropagation="true">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M1.5 1.5A.5.5 0 0 1 2 1h12a.5.5 0 0 1 .4.8L10 7.5V13.5a.5.5 0 0 1-.276.447l-3 1.5A.5.5 0 0 1 6 15V7.5L1.6 1.8A.5.5 0 0 1 1.5 1.5z" />
+        </svg>
+    </button>
+
+    @if (IsOpen)
+    {
+        <div class="column-filter-menu border rounded bg-white p-3 shadow" @onclick:stopPropagation="true">
+            <div class="small fw-semibold mb-2">Filter @Label</div>
+
+            @for (var i = 0; i < Options.Count; i++)
+            {
+                var option = Options[i];
+                var optionId = $"{FilterId}-option-{i}";
+                <div class="form-check">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           id="@optionId"
+                           checked="@IsSelected(option.Value)"
+                           @onchange="e => ToggleSelection(option.Value, e)" />
+                    <label class="form-check-label" for="@optionId">@option.Label</label>
+                </div>
+            }
+
+            <div class="d-flex gap-2 mt-3">
+                <button type="button" class="btn btn-sm btn-primary" @onclick="ApplyAsync">Apply</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="ClearAsync">Clear</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public string FilterId { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<FilterOption<TValue>> Options { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<TValue> SelectedValues { get; set; } = [];
+
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    [Parameter]
+    public bool IsActive { get; set; }
+
+    [Parameter]
+    public EventCallback OnToggle { get; set; }
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<TValue>> OnApply { get; set; }
+
+    [Parameter]
+    public EventCallback OnClear { get; set; }
+
+    private readonly HashSet<TValue> pendingSelections = [];
+
+    private bool IsSelected(TValue value) => pendingSelections.Contains(value);
+
+    private void ToggleSelection(TValue value, ChangeEventArgs args)
+    {
+        var isChecked = args.Value is bool checkedValue && checkedValue;
+
+        if (isChecked)
+        {
+            pendingSelections.Add(value);
+        }
+        else
+        {
+            pendingSelections.Remove(value);
+        }
+    }
+
+    private async Task ToggleOpen()
+    {
+        if (!IsOpen)
+        {
+            pendingSelections.Clear();
+            foreach (var value in SelectedValues)
+            {
+                pendingSelections.Add(value);
+            }
+        }
+
+        await OnToggle.InvokeAsync();
+    }
+
+    private async Task ApplyAsync()
+    {
+        await OnApply.InvokeAsync(pendingSelections.ToList());
+    }
+
+    private async Task ClearAsync()
+    {
+        pendingSelections.Clear();
+        await OnClear.InvokeAsync();
+    }
+}

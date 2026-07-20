@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SupportTicketManagement.Api/SupportTicketManagement.Api.csproj" />
+    <Project Path="src/SupportTicketManagement.Core/SupportTicketManagement.Core.csproj" />
+    <Project Path="src/SupportTicketManagement.Infrastructure/SupportTicketManagement.Infrastructure.csproj" />
+    <Project Path="src/SupportTicketManagement.Web/SupportTicketManagement.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SupportTicketManagement.Tests/SupportTicketManagement.Tests.csproj" />
+  </Folder>
+</Solution>

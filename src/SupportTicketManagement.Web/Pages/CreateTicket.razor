@@ -1,0 +1,169 @@
+@page "/tickets/create"
+@inject TicketApiClient TicketApi
+@inject NavigationManager Navigation
+
+<PageTitle>Create Ticket</PageTitle>
+
+<h1>Create Support Ticket</h1>
+<p class="text-muted">Submit a new support request. Required fields are validated before submit and on the server.</p>
+
+@if (isLoadingUsers)
+{
+    <LoadingAlert Message="Loading users..." />
+}
+else if (loadUsersError is not null)
+{
+    <ApiErrorAlert Title="@loadUsersError.Title"
+                   Message="@loadUsersError.Message"
+                   ValidationErrors="@loadUsersError.ValidationErrors"
+                   ShowApiHint="@loadUsersError.ShowApiHint"
+                   AlertType="@loadUsersError.AlertType" />
+}
+else
+{
+    <EditForm Model="model" OnValidSubmit="HandleSubmit">
+        <DataAnnotationsValidator />
+        <ValidationSummary class="alert alert-danger py-2" role="alert" />
+
+        <ApiErrorAlert Message="@submitError?.Message"
+                       ValidationErrors="@submitError?.ValidationErrors"
+                       AlertType="@(submitError?.AlertType ?? "danger")" />
+
+        @if (createdTicket is not null)
+        {
+            <div class="alert alert-success" role="alert">
+                Ticket <strong>#@createdTicket.Id</strong> created successfully with status
+                <strong>@createdTicket.Status</strong>.
+            </div>
+        }
+
+        <div class="mb-3">
+            <label class="form-label" for="title">Title <span class="text-danger">*</span></label>
+            <InputText id="title" class="form-control" @bind-Value="model.Title" />
+            <ValidationMessage For="@(() => model.Title)" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="description">Description <span class="text-danger">*</span></label>
+            <InputTextArea id="description" class="form-control" rows="5" @bind-Value="model.Description" />
+            <ValidationMessage For="@(() => model.Description)" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="priority">Priority <span class="text-danger">*</span></label>
+            <InputSelect id="priority" class="form-select" @bind-Value="model.Priority">
+                @foreach (var priority in Enum.GetValues<TicketPriority>())
+                {
+                    <option value="@priority">@priority</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="@(() => model.Priority)" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="createdBy">Created By <span class="text-danger">*</span></label>
+            <InputSelect id="createdBy" class="form-select" @bind-Value="model.CreatedById">
+                <option value="0">Select a user...</option>
+                @foreach (var user in users)
+                {
+                    <option value="@user.Id">@user.Name (@user.Role)</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="@(() => model.CreatedById)" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="assignedTo">Assign To (optional)</label>
+            <InputSelect id="assignedTo" class="form-select" @bind-Value="assignedToSelection">
+                <option value="0">Unassigned</option>
+                @foreach (var user in users.Where(u => u.Role is UserRole.Agent or UserRole.Admin))
+                {
+                    <option value="@user.Id">@user.Name</option>
+                }
+            </InputSelect>
+        </div>
+
+        <button type="submit" class="btn btn-primary" disabled="@isSubmitting">
+            @(isSubmitting ? "Creating..." : "Create Ticket")
+        </button>
+    </EditForm>
+}
+
+@code {
+    private readonly CreateTicketFormModel model = new();
+    private int assignedToSelection;
+    private IReadOnlyList<UserResponse> users = [];
+    private TicketResponse? createdTicket;
+    private bool isLoadingUsers = true;
+    private bool isSubmitting;
+    private UiErrorState? loadUsersError;
+    private UiErrorState? submitError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            users = await TicketApi.GetUsersAsync();
+            if (users.Count > 0)
+            {
+                model.CreatedById = users.First(u => u.Role == UserRole.User).Id;
+            }
+        }
+        catch (Exception ex)
+        {
+            loadUsersError = ApiErrorHelper.FromException(ex, "Unable to load users");
+        }
+        finally
+        {
+            isLoadingUsers = false;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        submitError = null;
+        createdTicket = null;
+        isSubmitting = true;
+
+        try
+        {
+            var request = new CreateTicketRequest(
+                model.Title,
+                model.Description,
+                model.Priority,
+                model.CreatedById,
+                assignedToSelection > 0 ? assignedToSelection : null);
+
+            createdTicket = await TicketApi.CreateTicketAsync(request);
+            model.Title = string.Empty;
+            model.Description = string.Empty;
+            model.Priority = TicketPriority.Medium;
+            assignedToSelection = 0;
+        }
+        catch (Exception ex)
+        {
+            submitError = ApiErrorHelper.FromException(ex, "Failed to create ticket");
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    private sealed class CreateTicketFormModel
+    {
+        [Required(ErrorMessage = "Title is required.")]
+        [MaxLength(200, ErrorMessage = "Title cannot exceed 200 characters.")]
+        public string Title { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Description is required.")]
+        [MaxLength(4000, ErrorMessage = "Description cannot exceed 4000 characters.")]
+        public string Description { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Priority is required.")]
+        public TicketPriority Priority { get; set; } = TicketPriority.Medium;
+
+        [Range(1, int.MaxValue, ErrorMessage = "Please select who is creating this ticket.")]
+        public int CreatedById { get; set; }
+    }
+}

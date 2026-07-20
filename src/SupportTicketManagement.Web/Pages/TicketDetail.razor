@@ -1,0 +1,347 @@
+@page "/tickets/{TicketId:int}"
+@inject TicketApiClient TicketApi
+@inject NavigationManager Navigation
+
+<PageTitle>@(ticket?.Title ?? "Ticket")</PageTitle>
+
+<div class="mb-3">
+    <a href="tickets" class="text-decoration-none">&larr; Back to tickets</a>
+</div>
+
+@if (isLoading)
+{
+    <LoadingAlert Message="Loading ticket..." />
+}
+else if (loadError is not null)
+{
+    <ApiErrorAlert Title="@loadError.Title"
+                   Message="@loadError.Message"
+                   ValidationErrors="@loadError.ValidationErrors"
+                   ShowApiHint="@loadError.ShowApiHint"
+                   AlertType="@loadError.AlertType" />
+}
+else if (ticket is null)
+{
+    <ApiErrorAlert Title="Ticket not found"
+                   Message="Ticket #@TicketId was not found."
+                   AlertType="warning">
+        <a href="tickets">Return to ticket list</a>
+    </ApiErrorAlert>
+}
+else
+{
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+        <div>
+            <p class="text-muted mb-1">Ticket #@ticket.Id</p>
+            <h1 class="mb-2">@ticket.Title</h1>
+            <div class="d-flex flex-wrap gap-2">
+                <span class="badge @GetPriorityBadgeClass(ticket.Priority)">@ticket.Priority</span>
+                <span class="badge @GetStatusBadgeClass(ticket.Status)">@FormatStatus(ticket.Status)</span>
+            </div>
+        </div>
+        <a class="btn btn-outline-primary" href="tickets/@ticket.Id/edit">Edit</a>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Description</div>
+                <div class="card-body">
+                    <p class="mb-0" style="white-space: pre-wrap;">@ticket.Description</p>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header fw-semibold">Comments (@ticket.Comments.Count)</div>
+                <div class="card-body">
+                    @if (ticket.Comments.Count == 0)
+                    {
+                        <p class="text-muted">No comments yet.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-group list-group-flush mb-4">
+                            @foreach (var comment in ticket.Comments)
+                            {
+                                <li class="list-group-item px-0">
+                                    <div class="d-flex justify-content-between align-items-start gap-2">
+                                        <strong>@comment.CreatedByName</strong>
+                                        <small class="text-muted">@comment.CreatedAt.ToLocalTime().ToString("g")</small>
+                                    </div>
+                                    <p class="mb-0 mt-1" style="white-space: pre-wrap;">@comment.Message</p>
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    <hr />
+
+                    <h6 class="fw-semibold">Add a comment</h6>
+
+                    @if (usersLoadError is not null)
+                    {
+                        <ApiErrorAlert Title="@usersLoadError.Title"
+                                       Message="@usersLoadError.Message"
+                                       ShowApiHint="@usersLoadError.ShowApiHint"
+                                       CssClass="py-2" />
+                    }
+                    else if (isLoadingUsers)
+                    {
+                        <p class="text-muted small">Loading users...</p>
+                    }
+                    else
+                    {
+                        <EditForm Model="commentModel" OnValidSubmit="HandleAddComment">
+                            <DataAnnotationsValidator />
+
+                            <ApiErrorAlert Message="@commentError?.Message"
+                                           ValidationErrors="@commentError?.ValidationErrors"
+                                           CssClass="py-2"
+                                           AlertType="@(commentError?.AlertType ?? "danger")" />
+
+                            <div class="mb-3">
+                                <label class="form-label" for="commentMessage">Message <span class="text-danger">*</span></label>
+                                <InputTextArea id="commentMessage" class="form-control" rows="3" @bind-Value="commentModel.Message" />
+                                <ValidationMessage For="@(() => commentModel.Message)" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label" for="commentAuthor">Posted by <span class="text-danger">*</span></label>
+                                <InputSelect id="commentAuthor" class="form-select" @bind-Value="commentModel.CreatedById">
+                                    <option value="0">Select a user...</option>
+                                    @foreach (var user in users)
+                                    {
+                                        <option value="@user.Id">@user.Name (@user.Role)</option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="@(() => commentModel.CreatedById)" />
+                            </div>
+
+                            <button type="submit" class="btn btn-primary" disabled="@isAddingComment">
+                                @(isAddingComment ? "Posting..." : "Add Comment")
+                            </button>
+                        </EditForm>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Details</div>
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span class="text-muted">Assignee</span>
+                        <span>@(ticket.AssignedToName ?? "Unassigned")</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span class="text-muted">Created by</span>
+                        <span>@ticket.CreatedByName</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span class="text-muted">Created</span>
+                        <span>@ticket.CreatedAt.ToLocalTime().ToString("g")</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span class="text-muted">Last updated</span>
+                        <span>@ticket.UpdatedAt.ToLocalTime().ToString("g")</span>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="card">
+                <div class="card-header fw-semibold">Change Status</div>
+                <div class="card-body">
+                    <ApiErrorAlert Message="@statusChangeError?.Message"
+                                   ValidationErrors="@statusChangeError?.ValidationErrors"
+                                   CssClass="py-2"
+                                   AlertType="@(statusChangeError?.AlertType ?? "danger")"
+                                   ShowValidationHeading="false" />
+
+                    @if (!string.IsNullOrWhiteSpace(statusChangeSuccess))
+                    {
+                        <div class="alert alert-success py-2" role="alert">@statusChangeSuccess</div>
+                    }
+
+                    @if (ticket.AllowedStatusTransitions.Count == 0)
+                    {
+                        <p class="text-muted mb-0 small">No status transitions available from @FormatStatus(ticket.Status).</p>
+                    }
+                    else
+                    {
+                        <p class="text-muted small">Current status: <strong>@FormatStatus(ticket.Status)</strong></p>
+                        <div class="mb-3">
+                            <label class="form-label" for="newStatus">Move to</label>
+                            <InputSelect id="newStatus" class="form-select" @bind-Value="selectedStatus">
+                                @foreach (var status in ticket.AllowedStatusTransitions)
+                                {
+                                    <option value="@status">@FormatStatus(status)</option>
+                                }
+                            </InputSelect>
+                        </div>
+                        <button type="button" class="btn btn-primary w-100" disabled="@isChangingStatus" @onclick="HandleStatusChange">
+                            @(isChangingStatus ? "Updating..." : "Update Status")
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int TicketId { get; set; }
+
+    private TicketDetailResponse? ticket;
+    private IReadOnlyList<UserResponse> users = [];
+    private readonly CommentFormModel commentModel = new();
+    private bool isLoading = true;
+    private bool isLoadingUsers;
+    private UiErrorState? loadError;
+    private UiErrorState? usersLoadError;
+    private TicketStatus selectedStatus;
+    private bool isChangingStatus;
+    private bool isAddingComment;
+    private UiErrorState? statusChangeError;
+    private string? statusChangeSuccess;
+    private UiErrorState? commentError;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        loadError = null;
+        usersLoadError = null;
+        statusChangeError = null;
+        statusChangeSuccess = null;
+        commentError = null;
+        ticket = null;
+
+        try
+        {
+            ticket = await TicketApi.GetTicketByIdAsync(TicketId);
+            if (ticket?.AllowedStatusTransitions.Count > 0)
+            {
+                selectedStatus = ticket.AllowedStatusTransitions[0];
+            }
+
+            isLoadingUsers = true;
+            try
+            {
+                users = await TicketApi.GetUsersAsync();
+                if (users.Count > 0 && commentModel.CreatedById <= 0)
+                {
+                    commentModel.CreatedById = users.First(u => u.Role == UserRole.User).Id;
+                }
+            }
+            catch (Exception ex)
+            {
+                usersLoadError = ApiErrorHelper.FromException(ex, "Unable to load users for comments");
+            }
+            finally
+            {
+                isLoadingUsers = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            loadError = ApiErrorHelper.FromException(ex, "Unable to load ticket");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleAddComment()
+    {
+        commentError = null;
+        isAddingComment = true;
+
+        try
+        {
+            ticket = await TicketApi.AddCommentAsync(TicketId, new CreateCommentRequest(
+                commentModel.Message,
+                commentModel.CreatedById));
+
+            commentModel.Message = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            commentError = ApiErrorHelper.FromException(ex, "Failed to add comment");
+        }
+        finally
+        {
+            isAddingComment = false;
+        }
+    }
+
+    private async Task HandleStatusChange()
+    {
+        if (ticket is null)
+        {
+            return;
+        }
+
+        statusChangeError = null;
+        statusChangeSuccess = null;
+        isChangingStatus = true;
+
+        try
+        {
+            ticket = await TicketApi.ChangeTicketStatusAsync(TicketId, new ChangeTicketStatusRequest(selectedStatus));
+            if (ticket.AllowedStatusTransitions.Count > 0)
+            {
+                selectedStatus = ticket.AllowedStatusTransitions[0];
+            }
+
+            statusChangeSuccess = $"Status updated to {FormatStatus(ticket.Status)}.";
+        }
+        catch (Exception ex)
+        {
+            statusChangeError = ApiErrorHelper.FromException(ex, "Failed to change status");
+        }
+        finally
+        {
+            isChangingStatus = false;
+        }
+    }
+
+    private static string FormatStatus(TicketStatus status) =>
+        status switch
+        {
+            TicketStatus.InProgress => "In Progress",
+            _ => status.ToString()
+        };
+
+    private static string GetPriorityBadgeClass(TicketPriority priority) =>
+        priority switch
+        {
+            TicketPriority.Low => "text-bg-secondary",
+            TicketPriority.Medium => "text-bg-info",
+            TicketPriority.High => "text-bg-warning",
+            TicketPriority.Critical => "text-bg-danger",
+            _ => "text-bg-secondary"
+        };
+
+    private static string GetStatusBadgeClass(TicketStatus status) =>
+        status switch
+        {
+            TicketStatus.New => "text-bg-primary",
+            TicketStatus.Open => "text-bg-info",
+            TicketStatus.InProgress => "text-bg-warning",
+            TicketStatus.Resolved => "text-bg-success",
+            TicketStatus.Closed => "text-bg-secondary",
+            _ => "text-bg-secondary"
+        };
+
+    private sealed class CommentFormModel
+    {
+        [Required(ErrorMessage = "Message is required.")]
+        [MaxLength(2000, ErrorMessage = "Message cannot exceed 2000 characters.")]
+        public string Message { get; set; } = string.Empty;
+
+        [Range(1, int.MaxValue, ErrorMessage = "Please select who is posting this comment.")]
+        public int CreatedById { get; set; }
+    }
+}
